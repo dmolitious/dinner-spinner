@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dinner Spinner</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #1a1208;
+    --bg2: #231a0d;
+    --accent: #e8a030;
+    --accent2: #f0c060;
+    --text: #f5e8cc;
+    --text3: #8a7050;
+    --border: rgba(232, 160, 48, 0.2);
+    --border2: rgba(232, 160, 48, 0.4);
+    --danger: #d44;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 3rem;
+  }
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2rem, 5vw, 3rem);
+    font-weight: 900;
+    color: var(--accent);
+    text-align: center;
+    line-height: 1.1;
+    margin-bottom: 0.25rem;
+  }
+  .subtitle { color: var(--text3); font-size: 0.9rem; text-align: center; margin-bottom: 1.25rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500; }
+  .sync-status { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text3); margin-bottom: 2rem; }
+  .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text3); transition: background 0.3s; }
+  .sync-dot.connected { background: #5a8; }
+  .sync-dot.syncing { background: var(--accent); animation: pulse 1s infinite; }
+  .sync-dot.error { background: var(--danger); }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.3} }
+  .wheel-wrap { position: relative; width: min(420px, 90vw); height: min(420px, 90vw); margin-bottom: 2rem; }
+  #wheelCanvas { width: 100%; height: 100%; border-radius: 50%; filter: drop-shadow(0 0 40px rgba(232,160,48,0.15)); }
+  .pointer { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 32px solid var(--accent); filter: drop-shadow(0 2px 6px rgba(232,160,48,0.5)); z-index: 10; }
+  .spin-btn { font-family: 'Playfair Display', serif; font-size: 1.3rem; font-weight: 700; color: #1a1208; background: var(--accent); border: none; border-radius: 50px; padding: 0.9rem 3rem; cursor: pointer; transition: all 0.2s; margin-bottom: 1.5rem; }
+  .spin-btn:hover:not(:disabled) { background: var(--accent2); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(232,160,48,0.3); }
+  .spin-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+  .result-box { background: var(--bg2); border: 1px solid var(--border2); border-radius: 12px; padding: 1.25rem 2rem; text-align: center; min-width: 280px; min-height: 72px; display: flex; align-items: center; justify-content: center; }
+  .result-label { color: var(--text3); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; font-weight: 500; margin-bottom: 4px; }
+  .result-name { font-family: 'Playfair Display', serif; font-size: 1.6rem; font-weight: 700; color: var(--accent); }
+  .result-sub { color: var(--text3); font-size: 0.85rem; margin-top: 4px; }
+  .elim-btn { display: none; margin-top: 1rem; background: none; border: 1px solid var(--danger); border-radius: 50px; padding: 0.6rem 1.75rem; color: var(--danger); font-family: 'DM Sans', sans-serif; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+  .elim-btn:hover { background: rgba(221,68,68,0.12); }
+  .elim-note { display: none; font-size: 0.75rem; color: var(--text3); margin-top: 0.4rem; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>Dinner Spinner</h1>
+<p class="subtitle">Tonight's fate, decided in style</p>
+
+<div class="sync-status">
+  <div class="sync-dot" id="syncDot"></div>
+  <span id="syncLabel">Loading...</span>
+</div>
+
+<div class="wheel-wrap">
+  <div class="pointer"></div>
+  <canvas id="wheelCanvas"></canvas>
+</div>
+
+<button class="spin-btn" id="spinBtn" onclick="spin()" disabled>Loading...</button>
+
+<div class="result-box">
+  <div>
+    <div class="result-label">Tonight's dinner</div>
+    <div class="result-name" id="resultName">?</div>
+    <div class="result-sub" id="resultSub">Press spin to decide</div>
+  </div>
+</div>
+
+<button class="elim-btn" id="elimBtn" onclick="eliminateWinner()">Not feeling it - remove for tonight</button>
+<div class="elim-note" id="elimNote">Only removed for this session - still in your list!</div>
+
+<script>
+const SHEET_ID = '1e2DRXm304gkUSurjIV8ogsCTlpGxBHCMMBCufZql7CY';
+const SHEET_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&sheet=Sheet1`;
+
+const COLORS = [
+  '#c94a2c','#d4692a','#c8891a','#b5a010','#6fa020',
+  '#2a8c50','#1a8888','#1a6eb5','#3a50c0','#7040b8',
+  '#9e2e9e','#c02878','#c0304a','#8c5020','#507040',
+  '#20789a','#5848c0','#a03060','#c05810','#609828'
+];
+
+let allDinners = [];
+let eliminated = [];
+let spinning = false;
+let currentAngle = 0;
+let lastWinner = null;
+
+function getActive() {
+  return allDinners.filter(d => !eliminated.includes(d));
+}
+
+function setSyncStatus(state, label) {
+  document.getElementById('syncDot').className = 'sync-dot ' + state;
+  document.getElementById('syncLabel').textContent = label;
+}
+
+async function loadFromSheets() {
+  setSyncStatus('syncing', 'Loading your dinner list...');
+  try {
+    const res = await fetch(SHEET_URL);
+    if (!res.ok) throw new Error('Failed');
+    const text = await res.text();
+    // Parse CSV - each row is a dinner name, strip quotes
+    allDinners = text.split('\n')
+      .map(row => row.trim().replace(/^"|"$/g, '').trim())
+      .filter(v => v.length > 0);
+    setSyncStatus('connected', `${allDinners.length} dinners loaded`);
+    document.getElementById('spinBtn').disabled = false;
+    document.getElementById('spinBtn').textContent = 'Spin the Wheel';
+    drawWheel(currentAngle);
+  } catch(e) {
+    setSyncStatus('error', 'Could not load list - check your connection');
+  }
+}
+
+function drawWheel(angle) {
+  const active = getActive();
+  const canvas = document.getElementById('wheelCanvas');
+  const ctx = canvas.getContext('2d');
+  const size = Math.min(window.innerWidth * 0.9, 420);
+  canvas.width = size; canvas.height = size;
+  const cx = size/2, cy = size/2, r = size/2 - 6;
+  ctx.clearRect(0, 0, size, size);
+
+  if (active.length === 0) {
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2);
+    ctx.fillStyle = '#2e2310'; ctx.fill();
+    ctx.fillStyle = '#8a7050'; ctx.font = "500 14px 'DM Sans'";
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('No dinners left!', cx, cy - 10);
+    ctx.fillText('Reload to reset.', cx, cy + 12);
+    return;
+  }
+
+  const sliceAngle = (Math.PI*2) / active.length;
+  active.forEach((d, i) => {
+    const start = angle + i * sliceAngle, end = start + sliceAngle;
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,r,start,end); ctx.closePath();
+    ctx.fillStyle = COLORS[i % COLORS.length]; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.save(); ctx.translate(cx,cy); ctx.rotate(start + sliceAngle/2);
+    const fs = active.length > 16 ? 11 : active.length > 12 ? 12 : 13;
+    ctx.font = `600 ${fs}px 'DM Sans'`; ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    const label = d.length > 16 ? d.slice(0,15)+'...' : d;
+    ctx.fillText(label, r-14, 0); ctx.restore();
+  });
+
+  ctx.beginPath(); ctx.arc(cx,cy,28,0,Math.PI*2); ctx.fillStyle='#1a1208'; ctx.fill();
+  ctx.strokeStyle='rgba(232,160,48,0.5)'; ctx.lineWidth=2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx,cy,8,0,Math.PI*2); ctx.fillStyle='#e8a030'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.strokeStyle='rgba(232,160,48,0.3)'; ctx.lineWidth=3; ctx.stroke();
+}
+
+function getWinnerFromAngle(angle) {
+  const active = getActive();
+  if (active.length === 0) return null;
+  const sliceAngle = (Math.PI*2) / active.length;
+  let pointer = (-Math.PI/2 - angle) % (Math.PI*2);
+  if (pointer < 0) pointer += Math.PI*2;
+  return active[Math.floor(pointer / sliceAngle) % active.length];
+}
+
+function spin() {
+  const active = getActive();
+  if (spinning || active.length === 0) return;
+  spinning = true;
+  lastWinner = null;
+  document.getElementById('spinBtn').disabled = true;
+  document.getElementById('elimBtn').style.display = 'none';
+  document.getElementById('elimNote').style.display = 'none';
+  document.getElementById('resultName').textContent = '...';
+  document.getElementById('resultSub').textContent = 'Spinning...';
+
+  const totalRotation = (6 + Math.random() * 6) * Math.PI * 2;
+  const duration = 3500 + Math.random() * 1000;
+  const startAngle = currentAngle;
+  const startTime = performance.now();
+
+  function easeOut(t) { return 1 - Math.pow(1-t, 3.5); }
+
+  function animate(now) {
+    const t = Math.min((now - startTime) / duration, 1);
+    currentAngle = startAngle + totalRotation * easeOut(t);
+    drawWheel(currentAngle);
+    if (t < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      currentAngle = currentAngle % (Math.PI*2);
+      spinning = false;
+      document.getElementById('spinBtn').disabled = false;
+      lastWinner = getWinnerFromAngle(currentAngle);
+      document.getElementById('resultName').textContent = lastWinner || '?';
+      document.getElementById('resultSub').textContent = 'Looks delicious!';
+      document.getElementById('elimBtn').style.display = 'inline-block';
+      document.getElementById('elimNote').style.display = 'block';
+      drawWheel(currentAngle);
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+function eliminateWinner() {
+  if (!lastWinner) return;
+  eliminated.push(lastWinner);
+  lastWinner = null;
+  document.getElementById('elimBtn').style.display = 'none';
+  document.getElementById('elimNote').style.display = 'none';
+  document.getElementById('resultName').textContent = '?';
+  document.getElementById('resultSub').textContent = 'Press spin to decide';
+  currentAngle = 0;
+  drawWheel(currentAngle);
+}
+
+window.addEventListener('resize', () => drawWheel(currentAngle));
+loadFromSheets();
+</script>
+</body>
+</html>

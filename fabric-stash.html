@@ -216,8 +216,8 @@
     <div class="field-label">Description (colors, pattern, designer, theme words)</div>
     <textarea id="descInput" rows="3" placeholder='e.g. "pink, orange, Tula Pink, floral, birds"'></textarea>
     <div class="btn-row">
-      <button class="btn btn-secondary" onclick="skipQueueItem()">Skip</button>
-      <button class="btn btn-primary" onclick="saveQueueItem()">Save & Next</button>
+      <button class="btn btn-secondary" id="skipBtn" onclick="skipQueueItem()">Skip</button>
+      <button class="btn btn-primary" id="saveBtn" onclick="saveQueueItem()">Save & Next</button>
     </div>
   </div>
 </div>
@@ -474,12 +474,19 @@ function skipQueueItem(){
 }
 
 async function saveQueueItem(){
+  const saveBtn = document.getElementById('saveBtn');
+  const skipBtn = document.getElementById('skipBtn');
+  if(saveBtn.disabled) return; // already saving, ignore extra taps
+  saveBtn.disabled = true;
+  skipBtn.disabled = true;
+  saveBtn.textContent = 'Saving...';
+
   const item = queue[queueIndex];
   item.desc = document.getElementById('descInput').value.trim();
   item.size = selectedSize || 'Scrap';
   saveQueue();
 
-  document.getElementById('statusMsg').textContent = 'Saving...';
+  document.getElementById('statusMsg').textContent = 'Saving... this can take several seconds for the photo to upload';
   try{
     const base64 = item.dataUrl.split(',')[1];
     const res = await postAction({
@@ -504,6 +511,10 @@ async function saveQueueItem(){
   }catch(e){
     document.getElementById('statusMsg').textContent = '';
     toast('Could not save — check connection and try again');
+  } finally {
+    saveBtn.disabled = false;
+    skipBtn.disabled = false;
+    saveBtn.textContent = 'Save & Next';
   }
 }
 

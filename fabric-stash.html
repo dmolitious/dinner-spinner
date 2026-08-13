@@ -184,8 +184,6 @@
     <button class="close-x" onclick="closeDetail()">✕</button>
     <div class="sheet-handle"></div>
     <img class="full" id="detailImg" src="">
-    <div class="field-label">Color</div>
-    <div id="detailColor" style="font-weight:700;color:var(--pink-deep);"></div>
     <div class="field-label">Size</div>
     <div id="detailSize" style="font-weight:700;"></div>
     <div class="field-label">Description</div>
@@ -213,12 +211,10 @@
     <div class="sheet-handle"></div>
     <div class="progress-badge" id="queueProgress"></div>
     <img class="full" id="addImg" src="">
-    <div class="field-label">Color (free text, e.g. "pink, orange, multi")</div>
-    <input type="text" id="colorInput" placeholder="Colors in this print">
     <div class="field-label">Size</div>
     <div class="size-options" id="sizeOptions"></div>
-    <div class="field-label">Description (pattern, designer, theme words)</div>
-    <textarea id="descInput" rows="3" placeholder='e.g. "Tula Pink, floral, birds"'></textarea>
+    <div class="field-label">Description (colors, pattern, designer, theme words)</div>
+    <textarea id="descInput" rows="3" placeholder='e.g. "pink, orange, Tula Pink, floral, birds"'></textarea>
     <div class="btn-row">
       <button class="btn btn-secondary" onclick="skipQueueItem()">Skip</button>
       <button class="btn btn-primary" onclick="saveQueueItem()">Save & Next</button>
@@ -281,7 +277,7 @@ function renderGrid(){
 
   if(search){
     list = list.filter(f=>{
-      const blob = [f.Color, f.Description, f.UsageLog, f.Size].join(' ').toLowerCase();
+      const blob = [f.Description, f.UsageLog, f.Size].join(' ').toLowerCase();
       return blob.includes(search);
     });
   }
@@ -306,7 +302,6 @@ function renderGrid(){
     card.innerHTML = `
       ${f.PhotoURL ? `<img src="${f.PhotoURL}" loading="lazy">` : `<div class="noimg">No photo</div>`}
       <div class="card-body">
-        <div class="tags">${f.Color || ''}</div>
         <div class="desc">${f.Description || ''}</div>
         <div class="size-chip">${f.Size || 'Unspecified'}</div>
       </div>
@@ -321,7 +316,6 @@ function openDetail(id){
   if(!f) return;
   currentDetailId = id;
   document.getElementById('detailImg').src = f.PhotoURL || '';
-  document.getElementById('detailColor').textContent = f.Color || '(no color noted)';
   document.getElementById('detailSize').textContent = f.Size || 'Unspecified';
   document.getElementById('detailDesc').textContent = f.Description || '(no description)';
   document.getElementById('detailUsage').textContent = f.UsageLog || 'No usage logged yet.';
@@ -451,7 +445,6 @@ function openAddSheet(){
   const item = queue[queueIndex];
   document.getElementById('queueProgress').textContent = `Photo ${queueIndex+1} of ${queue.length}`;
   document.getElementById('addImg').src = item.dataUrl;
-  document.getElementById('colorInput').value = item.color || '';
   document.getElementById('descInput').value = item.desc || '';
   selectedSize = item.size || null;
   renderSizeOptions();
@@ -482,7 +475,6 @@ function skipQueueItem(){
 
 async function saveQueueItem(){
   const item = queue[queueIndex];
-  item.color = document.getElementById('colorInput').value.trim();
   item.desc = document.getElementById('descInput').value.trim();
   item.size = selectedSize || 'Scrap';
   saveQueue();
@@ -493,7 +485,6 @@ async function saveQueueItem(){
     const res = await postAction({
       action:'add',
       photoBase64: base64,
-      color: item.color,
       size: item.size,
       description: item.desc
     });

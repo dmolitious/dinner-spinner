@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Fabric Stash</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --cream:#FBF4E8;
+    --card:#FFFFFF;
+    --ink:#2E2A26;
+    --ink-soft:#6B645C;
+    --pink:#E8467A;
+    --pink-deep:#C22F5E;
+    --teal:#0FA695;
+    --mustard:#F5B41A;
+    --line:#EDE1CC;
+    --shadow: 0 2px 10px rgba(46,42,38,0.08);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--cream);
+    color:var(--ink);
+    font-family:'Nunito',sans-serif;
+    padding-bottom:90px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1,h2,h3,.display{ font-family:'Baloo 2',sans-serif; }
+
+  header{
+    background:var(--card);
+    padding:18px 16px 0 16px;
+    border-bottom:3px solid var(--line);
+    position:sticky; top:0; z-index:20;
+  }
+  .title-row{
+    display:flex; align-items:center; gap:10px; margin-bottom:12px;
+  }
+  .title-row .dot{
+    width:14px;height:14px;border-radius:50%;
+    background: conic-gradient(var(--pink),var(--mustard),var(--teal),var(--pink));
+  }
+  h1{ margin:0; font-size:22px; font-weight:700; }
+
+  .tabs{ display:flex; gap:6px; }
+  .tab{
+    flex:1; text-align:center; padding:10px 0 12px 0;
+    font-weight:700; font-family:'Baloo 2',sans-serif; font-size:15px;
+    color:var(--ink-soft); border-bottom:3px solid transparent; cursor:pointer;
+  }
+  .tab.active{ color:var(--pink-deep); border-bottom-color:var(--pink); }
+  .tab .count{ font-size:12px; font-weight:600; color:var(--ink-soft); }
+
+  .toolbar{ padding:14px 16px 4px 16px; }
+  .search-wrap{ position:relative; }
+  input[type=text], textarea{
+    width:100%; border:2px solid var(--line); border-radius:12px;
+    padding:11px 14px; font-family:'Nunito',sans-serif; font-size:15px;
+    background:var(--card); color:var(--ink);
+  }
+  input[type=text]:focus, textarea:focus{ outline:none; border-color:var(--pink); }
+
+  .add-btn{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    width:calc(100% - 32px); margin:12px 16px 4px 16px;
+    background:var(--pink); color:white; border:none; border-radius:14px;
+    padding:14px; font-family:'Baloo 2',sans-serif; font-weight:700; font-size:16px;
+    box-shadow: var(--shadow); cursor:pointer;
+  }
+  .add-btn:active{ background:var(--pink-deep); }
+  .add-btn.queue{ background:var(--mustard); color:var(--ink); }
+
+  .grid{
+    display:grid; grid-template-columns:1fr 1fr; gap:12px;
+    padding:16px;
+  }
+  .card{
+    background:var(--card); border-radius:16px; overflow:hidden;
+    box-shadow:var(--shadow); cursor:pointer;
+  }
+  .card img{ width:100%; height:130px; object-fit:cover; display:block; background:var(--line); }
+  .card .noimg{ width:100%; height:130px; display:flex; align-items:center; justify-content:center; background:var(--line); color:var(--ink-soft); font-size:12px; }
+  .card-body{ padding:10px 10px 12px 10px; }
+  .card .tags{ font-size:12px; color:var(--pink-deep); font-weight:700; margin-bottom:4px; }
+  .card .desc{ font-size:13px; color:var(--ink-soft); line-height:1.3;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .card .size-chip{
+    display:inline-block; margin-top:6px; font-size:11px; font-weight:700;
+    background:#F3EDE0; color:var(--ink-soft); padding:2px 8px; border-radius:20px;
+  }
+
+  .empty{ text-align:center; padding:60px 30px; color:var(--ink-soft); }
+  .empty .display{ font-size:19px; color:var(--ink); margin-bottom:6px; }
+
+  /* Modal */
+  .overlay{
+    position:fixed; inset:0; background:rgba(46,42,38,0.5);
+    display:none; align-items:flex-end; z-index:100;
+  }
+  .overlay.show{ display:flex; }
+  .sheet{
+    background:var(--cream); width:100%; max-height:92vh; overflow-y:auto;
+    border-radius:22px 22px 0 0; padding:18px 18px 26px 18px;
+    animation: slideup .22s ease-out;
+  }
+  @keyframes slideup{ from{ transform:translateY(30px); opacity:0; } to{ transform:translateY(0); opacity:1; } }
+  .sheet-handle{ width:40px; height:5px; background:var(--line); border-radius:10px; margin:0 auto 14px auto; }
+  .sheet img.full{ width:100%; max-height:280px; object-fit:cover; border-radius:14px; margin-bottom:14px; background:var(--line); }
+  .field-label{ font-family:'Baloo 2',sans-serif; font-weight:600; font-size:14px; margin:14px 0 6px 0; color:var(--ink); }
+  .size-options{ display:flex; flex-wrap:wrap; gap:8px; }
+  .size-opt{
+    padding:9px 14px; border-radius:20px; border:2px solid var(--line);
+    font-weight:700; font-size:13px; cursor:pointer; background:var(--card); color:var(--ink-soft);
+  }
+  .size-opt.selected{ background:var(--teal); border-color:var(--teal); color:white; }
+
+  .btn-row{ display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; }
+  .btn{
+    flex:1; min-width:120px; padding:13px; border-radius:12px; border:none;
+    font-family:'Baloo 2',sans-serif; font-weight:700; font-size:14px; cursor:pointer;
+  }
+  .btn-primary{ background:var(--pink); color:white; }
+  .btn-secondary{ background:var(--card); color:var(--ink); border:2px solid var(--line); }
+  .btn-teal{ background:var(--teal); color:white; }
+  .btn-mustard{ background:var(--mustard); color:var(--ink); }
+  .btn-danger{ background:#F3EDE0; color:var(--pink-deep); border:2px solid var(--line); }
+  .btn:disabled{ opacity:.5; }
+
+  .usage-log{ background:var(--card); border:2px solid var(--line); border-radius:12px; padding:10px 12px; font-size:13px; color:var(--ink-soft); min-height:20px; margin-bottom:8px; white-space:pre-wrap; }
+
+  .progress-badge{
+    font-family:'Baloo 2',sans-serif; font-weight:700; font-size:13px;
+    background:var(--mustard); color:var(--ink); padding:4px 12px; border-radius:20px;
+    display:inline-block; margin-bottom:10px;
+  }
+
+  .close-x{ position:absolute; top:14px; right:16px; background:none; border:none; font-size:22px; color:var(--ink-soft); cursor:pointer; }
+  .sheet{ position:relative; }
+
+  .status-msg{ text-align:center; font-size:13px; color:var(--ink-soft); padding:10px; }
+  .toast{
+    position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+    background:var(--ink); color:white; padding:10px 18px; border-radius:20px;
+    font-size:13px; font-weight:600; z-index:200; opacity:0; transition:opacity .2s;
+    pointer-events:none;
+  }
+  .toast.show{ opacity:1; }
+
+  #photoInput{ display:none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-row">
+    <div class="dot"></div>
+    <h1>Fabric Stash</h1>
+  </div>
+  <div class="tabs">
+    <div class="tab active" data-tab="active" onclick="switchTab('active')">Active <span class="count" id="countActive"></span></div>
+    <div class="tab" data-tab="archived" onclick="switchTab('archived')">Archived <span class="count" id="countArchived"></span></div>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="search-wrap">
+    <input type="text" id="searchBox" placeholder="Search color, description, notes..." oninput="renderGrid()">
+  </div>
+</div>
+
+<button class="add-btn" id="addBtn" onclick="handleAddClick()">+ Add Fabric</button>
+
+<div id="statusMsg" class="status-msg"></div>
+<div class="grid" id="grid"></div>
+
+<input type="file" id="photoInput" accept="image/*" multiple>
+
+<!-- Detail / Edit sheet -->
+<div class="overlay" id="detailOverlay">
+  <div class="sheet">
+    <button class="close-x" onclick="closeDetail()">✕</button>
+    <div class="sheet-handle"></div>
+    <img class="full" id="detailImg" src="">
+    <div class="field-label">Color</div>
+    <div id="detailColor" style="font-weight:700;color:var(--pink-deep);"></div>
+    <div class="field-label">Size</div>
+    <div id="detailSize" style="font-weight:700;"></div>
+    <div class="field-label">Description</div>
+    <div id="detailDesc" style="color:var(--ink-soft);"></div>
+    <div class="field-label">Usage log</div>
+    <div class="usage-log" id="detailUsage"></div>
+    <input type="text" id="usageInput" placeholder="e.g. Made a tote bag for Lisa">
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="addUsageEntry()">Add to usage log</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-teal" id="usedSomeBtn" onclick="markUsedSome()">Used Some (shrink size)</button>
+      <button class="btn btn-mustard" onclick="searchWithLens()">🔍 Search this fabric</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-danger" id="archiveBtn" onclick="toggleArchive()">Archive</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Queue sheet -->
+<div class="overlay" id="addOverlay">
+  <div class="sheet">
+    <button class="close-x" onclick="closeAdd()">✕</button>
+    <div class="sheet-handle"></div>
+    <div class="progress-badge" id="queueProgress"></div>
+    <img class="full" id="addImg" src="">
+    <div class="field-label">Color (free text, e.g. "pink, orange, multi")</div>
+    <input type="text" id="colorInput" placeholder="Colors in this print">
+    <div class="field-label">Size</div>
+    <div class="size-options" id="sizeOptions"></div>
+    <div class="field-label">Description (pattern, designer, theme words)</div>
+    <textarea id="descInput" rows="3" placeholder='e.g. "Tula Pink, floral, birds"'></textarea>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="skipQueueItem()">Skip</button>
+      <button class="btn btn-primary" onclick="saveQueueItem()">Save & Next</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzz2Wo_Cjf_i8GoZloL811wvaBwI6Lkom843Zjl1PZA5hovdey3ZsFjJDjRd2AiWsjbuw/exec";
+const SIZE_ORDER = ["Scrap","Less than half yard","Half yard to 1 yard","More than 1 yard"];
+const QUEUE_LIMIT = 10;
+
+let allFabrics = [];
+let currentTab = 'active';
+let currentDetailId = null;
+let queue = JSON.parse(localStorage.getItem('fabricQueue') || '[]');
+let queueIndex = 0;
+let selectedSize = null;
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2200);
+}
+
+function switchTab(tab){
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.tab===tab));
+  renderGrid();
+}
+
+async function loadData(){
+  document.getElementById('statusMsg').textContent = 'Loading your stash...';
+  try{
+    const res = await fetch(SCRIPT_URL);
+    const data = await res.json();
+    allFabrics = data.filter(f => f.ID);
+    document.getElementById('statusMsg').textContent = '';
+    updateCounts();
+    renderGrid();
+  }catch(err){
+    document.getElementById('statusMsg').textContent = 'Could not load stash. Check your connection.';
+  }
+}
+
+function updateCounts(){
+  const active = allFabrics.filter(f=>String(f.Archived).toUpperCase()!=='TRUE').length;
+  const archived = allFabrics.filter(f=>String(f.Archived).toUpperCase()==='TRUE').length;
+  document.getElementById('countActive').textContent = active ? `(${active})` : '';
+  document.getElementById('countArchived').textContent = archived ? `(${archived})` : '';
+}
+
+function renderGrid(){
+  const search = document.getElementById('searchBox').value.toLowerCase().trim();
+  const wantArchived = currentTab === 'archived';
+  let list = allFabrics.filter(f => (String(f.Archived).toUpperCase()==='TRUE') === wantArchived);
+
+  if(search){
+    list = list.filter(f=>{
+      const blob = [f.Color, f.Description, f.UsageLog, f.Size].join(' ').toLowerCase();
+      return blob.includes(search);
+    });
+  }
+
+  list.sort((a,b)=> new Date(b.DateAdded) - new Date(a.DateAdded));
+
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+
+  if(list.length === 0){
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1;">
+      <div class="display">${wantArchived ? 'Nothing archived yet' : 'Your stash is empty'}</div>
+      <div>${wantArchived ? 'Fabric you fully use shows up here.' : 'Tap "Add Fabric" to log your first piece.'}</div>
+    </div>`;
+    return;
+  }
+
+  list.forEach(f=>{
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.onclick = () => openDetail(f.ID);
+    card.innerHTML = `
+      ${f.PhotoURL ? `<img src="${f.PhotoURL}" loading="lazy">` : `<div class="noimg">No photo</div>`}
+      <div class="card-body">
+        <div class="tags">${f.Color || ''}</div>
+        <div class="desc">${f.Description || ''}</div>
+        <div class="size-chip">${f.Size || 'Unspecified'}</div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+/* ---------- Detail sheet ---------- */
+function openDetail(id){
+  const f = allFabrics.find(x=>x.ID===id);
+  if(!f) return;
+  currentDetailId = id;
+  document.getElementById('detailImg').src = f.PhotoURL || '';
+  document.getElementById('detailColor').textContent = f.Color || '(no color noted)';
+  document.getElementById('detailSize').textContent = f.Size || 'Unspecified';
+  document.getElementById('detailDesc').textContent = f.Description || '(no description)';
+  document.getElementById('detailUsage').textContent = f.UsageLog || 'No usage logged yet.';
+  document.getElementById('usageInput').value = '';
+
+  const isArchived = String(f.Archived).toUpperCase()==='TRUE';
+  document.getElementById('archiveBtn').textContent = isArchived ? 'Unarchive' : 'Archive';
+  document.getElementById('usedSomeBtn').disabled = (f.Size === 'Scrap');
+
+  document.getElementById('detailOverlay').classList.add('show');
+}
+function closeDetail(){
+  document.getElementById('detailOverlay').classList.remove('show');
+  currentDetailId = null;
+}
+
+async function addUsageEntry(){
+  const entry = document.getElementById('usageInput').value.trim();
+  if(!entry) return;
+  const f = allFabrics.find(x=>x.ID===currentDetailId);
+  try{
+    await postAction({action:'updateUsageLog', id: currentDetailId, entry});
+    f.UsageLog = f.UsageLog ? f.UsageLog + '; ' + entry : entry;
+    document.getElementById('detailUsage').textContent = f.UsageLog;
+    document.getElementById('usageInput').value = '';
+    toast('Usage log updated');
+  }catch(e){ toast('Could not save — try again'); }
+}
+
+async function markUsedSome(){
+  const f = allFabrics.find(x=>x.ID===currentDetailId);
+  const idx = SIZE_ORDER.indexOf(f.Size);
+  if(idx <= 0) return;
+  try{
+    await postAction({action:'usedSome', id: currentDetailId});
+    f.Size = SIZE_ORDER[idx-1];
+    document.getElementById('detailSize').textContent = f.Size;
+    document.getElementById('usedSomeBtn').disabled = (f.Size === 'Scrap');
+    renderGrid();
+    toast('Size updated to ' + f.Size);
+  }catch(e){ toast('Could not save — try again'); }
+}
+
+async function toggleArchive(){
+  const f = allFabrics.find(x=>x.ID===currentDetailId);
+  const isArchived = String(f.Archived).toUpperCase()==='TRUE';
+  try{
+    await postAction({action:'archive', id: currentDetailId, archived: !isArchived});
+    f.Archived = isArchived ? 'FALSE' : 'TRUE';
+    updateCounts();
+    renderGrid();
+    closeDetail();
+    toast(isArchived ? 'Moved back to Active' : 'Archived');
+  }catch(e){ toast('Could not save — try again'); }
+}
+
+function searchWithLens(){
+  const f = allFabrics.find(x=>x.ID===currentDetailId);
+  if(!f.PhotoURL){ toast('No photo to search'); return; }
+  const lensUrl = 'https://lens.google.com/uploadbyurl?url=' + encodeURIComponent(f.PhotoURL);
+  window.open(lensUrl, '_blank');
+}
+
+/* ---------- Add / Queue flow ---------- */
+function handleAddClick(){
+  if(queue.length > 0){
+    openAddSheet();
+  } else {
+    document.getElementById('photoInput').click();
+  }
+}
+
+document.getElementById('photoInput').addEventListener('change', async (e)=>{
+  let files = Array.from(e.target.files).slice(0, QUEUE_LIMIT);
+  if(e.target.files.length > QUEUE_LIMIT){
+    toast(`Only the first ${QUEUE_LIMIT} photos were added`);
+  }
+  document.getElementById('statusMsg').textContent = 'Preparing photos...';
+  const compressed = await Promise.all(files.map(compressImage));
+  queue = compressed.map(dataUrl => ({dataUrl, color:'', size:null, desc:''}));
+  queueIndex = 0;
+  saveQueue();
+  document.getElementById('statusMsg').textContent = '';
+  openAddSheet();
+  e.target.value = '';
+});
+
+function compressImage(file){
+  return new Promise((resolve)=>{
+    const reader = new FileReader();
+    reader.onload = (ev)=>{
+      const img = new Image();
+      img.onload = ()=>{
+        const maxW = 900;
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.75));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function saveQueue(){
+  localStorage.setItem('fabricQueue', JSON.stringify(queue));
+  updateAddBtn();
+}
+function updateAddBtn(){
+  const btn = document.getElementById('addBtn');
+  if(queue.length > 0){
+    btn.textContent = `Continue Adding (${queue.length} left)`;
+    btn.classList.add('queue');
+  } else {
+    btn.textContent = '+ Add Fabric';
+    btn.classList.remove('queue');
+  }
+}
+
+function openAddSheet(){
+  if(queueIndex >= queue.length) queueIndex = 0;
+  if(queue.length === 0){ closeAdd(); return; }
+  const item = queue[queueIndex];
+  document.getElementById('queueProgress').textContent = `Photo ${queueIndex+1} of ${queue.length}`;
+  document.getElementById('addImg').src = item.dataUrl;
+  document.getElementById('colorInput').value = item.color || '';
+  document.getElementById('descInput').value = item.desc || '';
+  selectedSize = item.size || null;
+  renderSizeOptions();
+  document.getElementById('addOverlay').classList.add('show');
+}
+function closeAdd(){
+  document.getElementById('addOverlay').classList.remove('show');
+}
+function renderSizeOptions(){
+  const wrap = document.getElementById('sizeOptions');
+  wrap.innerHTML = '';
+  SIZE_ORDER.forEach(s=>{
+    const el = document.createElement('div');
+    el.className = 'size-opt' + (selectedSize===s ? ' selected' : '');
+    el.textContent = s;
+    el.onclick = ()=>{ selectedSize = s; renderSizeOptions(); };
+    wrap.appendChild(el);
+  });
+}
+
+function skipQueueItem(){
+  queue.splice(queueIndex, 1);
+  saveQueue();
+  if(queue.length === 0){ closeAdd(); toast('Queue cleared'); return; }
+  if(queueIndex >= queue.length) queueIndex = 0;
+  openAddSheet();
+}
+
+async function saveQueueItem(){
+  const item = queue[queueIndex];
+  item.color = document.getElementById('colorInput').value.trim();
+  item.desc = document.getElementById('descInput').value.trim();
+  item.size = selectedSize || 'Scrap';
+  saveQueue();
+
+  document.getElementById('statusMsg').textContent = 'Saving...';
+  try{
+    const base64 = item.dataUrl.split(',')[1];
+    const res = await postAction({
+      action:'add',
+      photoBase64: base64,
+      color: item.color,
+      size: item.size,
+      description: item.desc
+    });
+    document.getElementById('statusMsg').textContent = '';
+    toast('Saved!');
+
+    queue.splice(queueIndex, 1);
+    saveQueue();
+    await loadData();
+
+    if(queue.length === 0){
+      closeAdd();
+    } else {
+      if(queueIndex >= queue.length) queueIndex = 0;
+      openAddSheet();
+    }
+  }catch(e){
+    document.getElementById('statusMsg').textContent = '';
+    toast('Could not save — check connection and try again');
+  }
+}
+
+/* ---------- Backend helper ---------- */
+async function postAction(payload){
+  const res = await fetch(SCRIPT_URL, {
+    method: 'POST',
+    headers: {'Content-Type':'text/plain;charset=utf-8'},
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if(data.error) throw new Error(data.error);
+  return data;
+}
+
+/* ---------- Init ---------- */
+updateAddBtn();
+loadData();
+</script>
+</body>
+</html>

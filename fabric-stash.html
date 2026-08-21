@@ -179,6 +179,9 @@
   <div class="search-wrap">
     <input type="text" id="searchBox" placeholder="Search color, description, notes..." oninput="renderGrid()">
   </div>
+  <div style="text-align:right; margin-top:6px;">
+    <span onclick="openShortcuts()" style="font-size:12px; font-weight:700; color:var(--teal); cursor:pointer;">⚙ Manage search shortcuts</span>
+  </div>
 </div>
 
 <div style="display:flex; gap:8px; padding:0 16px 4px 16px;">
@@ -252,6 +255,24 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- Search shortcuts sheet -->
+<div class="overlay" id="shortcutsOverlay">
+  <div class="sheet">
+    <button class="close-x" onclick="closeShortcuts()">✕</button>
+    <div class="sheet-handle"></div>
+    <h3 style="margin-top:0;">Search shortcuts</h3>
+    <div style="color:var(--ink-soft); font-size:13px; margin-bottom:14px;">
+      Group words that should find each other in search. For example, group "flowers, floral, flower" together — searching any one will find entries tagged with any of the others. Same idea for "rss, ruby star society" or "tp, tula pink."
+    </div>
+    <div id="shortcutsList"></div>
+    <div class="field-label">Add a new group (comma-separated words)</div>
+    <input type="text" id="newShortcutInput" placeholder="e.g. flowers, floral, flower">
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="addShortcutGroup()">Add group</button>
+    </div>
+  </div>
+</div>
+
 <!-- Fill missing info sheet -->
 <div class="overlay" id="fillOverlay">
   <div class="sheet">
@@ -276,6 +297,77 @@ const SIZE_ORDER = ["Scrap","Less than half yard","Half yard to 1 yard","More th
 const QUEUE_LIMIT = 20;
 
 let allFabrics = [];
+let synonymGroups = JSON.parse(localStorage.getItem('fabricSynonymGroups') || '[]');
+
+async function loadShortcutsFromBackend(){
+  try{
+    const res = await fetch(SCRIPT_URL + '?action=getShortcuts');
+    const groups = await res.json();
+    if(Array.isArray(groups)){
+      synonymGroups = groups;
+      localStorage.setItem('fabricSynonymGroups', JSON.stringify(synonymGroups));
+      renderShortcutsList();
+    }
+  }catch(e){
+    // fall back silently to whatever's in local storage already
+  }
+}
+
+async function saveShortcutsToBackend(){
+  try{
+    await postAction({action:'saveShortcuts', groups: synonymGroups});
+  }catch(e){
+    toast('Saved on this device, but could not sync — check connection');
+  }
+}
+
+function openShortcuts(){
+  renderShortcutsList();
+  document.getElementById('shortcutsOverlay').classList.add('show');
+}
+function closeShortcuts(){
+  document.getElementById('shortcutsOverlay').classList.remove('show');
+}
+function renderShortcutsList(){
+  const wrap = document.getElementById('shortcutsList');
+  if(synonymGroups.length === 0){
+    wrap.innerHTML = '<div style="color:var(--ink-soft); font-size:13px; margin-bottom:10px;">No shortcut groups yet.</div>';
+    return;
+  }
+  wrap.innerHTML = synonymGroups.map((group, i) => `
+    <div style="display:flex; align-items:center; justify-content:space-between; background:var(--card); border:2px solid var(--line); border-radius:12px; padding:10px 14px; margin-bottom:8px;">
+      <div style="font-size:13px; font-weight:700;">${group.join(' = ')}</div>
+      <button onclick="removeShortcutGroup(${i})" style="background:none; border:none; color:var(--pink-deep); font-weight:700; cursor:pointer; font-size:13px;">Remove</button>
+    </div>
+  `).join('');
+}
+function addShortcutGroup(){
+  const input = document.getElementById('newShortcutInput');
+  const words = input.value.split(',').map(w=>w.trim().toLowerCase()).filter(w=>w.length>0);
+  if(words.length < 2){ toast('Enter at least two words separated by commas'); return; }
+  synonymGroups.push(words);
+  localStorage.setItem('fabricSynonymGroups', JSON.stringify(synonymGroups));
+  saveShortcutsToBackend();
+  input.value = '';
+  renderShortcutsList();
+  toast('Shortcut group added');
+}
+function removeShortcutGroup(i){
+  synonymGroups.splice(i, 1);
+  localStorage.setItem('fabricSynonymGroups', JSON.stringify(synonymGroups));
+  saveShortcutsToBackend();
+  renderShortcutsList();
+}
+function expandSearchWord(word){
+  const expanded = new Set([word]);
+  synonymGroups.forEach(group => {
+    if(group.includes(word)){
+      group.forEach(w => expanded.add(w));
+    }
+  });
+  return Array.from(expanded);
+}
+
 let currentTab = 'active';
 let currentDetailId = null;
 let viewMode = localStorage.getItem('fabricViewMode') || 'cards';
@@ -406,9 +498,14 @@ function renderGrid(){
   let list = allFabrics.filter(f => (String(f.Archived).toUpperCase()==='TRUE') === wantArchived);
 
   if(search){
+    // split into words, expand each through synonym groups, require every typed word (or a synonym of it) to match
+    const searchWords = search.split(/\s+/).filter(w=>w.length>0);
     list = list.filter(f=>{
       const blob = [f.Description, f.UsageLog, f.Size, f.Location].join(' ').toLowerCase();
-      return blob.includes(search);
+      return searchWords.every(word => {
+        const options = expandSearchWord(word);
+        return options.some(opt => blob.includes(opt));
+      });
     });
   }
 
@@ -755,6 +852,7 @@ async function postAction(payload){
 setViewMode(viewMode);
 updateAddBtn();
 loadData();
+loadShortcutsFromBackend();
 </script>
 </body>
 </html>

@@ -225,6 +225,9 @@
       <button class="btn btn-secondary" id="skipBtn" onclick="skipQueueItem()">Skip</button>
       <button class="btn btn-primary" id="saveBtn" onclick="saveQueueItem()">Save & Next</button>
     </div>
+    <div class="btn-row">
+      <button class="btn btn-danger" onclick="clearQueue()">Clear entire queue (start over)</button>
+    </div>
   </div>
 </div>
 
@@ -596,6 +599,15 @@ function renderSizeOptions(){
   });
 }
 
+function clearQueue(){
+  if(!confirm('This will discard all photos still waiting to be logged in this queue. They will NOT be saved. Continue?')) return;
+  queue = [];
+  queueIndex = 0;
+  saveQueue();
+  closeAdd();
+  toast('Queue cleared');
+}
+
 function skipQueueItem(){
   queue.splice(queueIndex, 1);
   saveQueue();
@@ -659,14 +671,26 @@ async function saveQueueItem(){
 
 /* ---------- Backend helper ---------- */
 async function postAction(payload){
-  const res = await fetch(SCRIPT_URL, {
-    method: 'POST',
-    headers: {'Content-Type':'text/plain;charset=utf-8'},
-    body: JSON.stringify(payload)
-  });
-  const data = await res.json();
-  if(data.error) throw new Error(data.error);
-  return data;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  try{
+    const res = await fetch(SCRIPT_URL, {
+      method: 'POST',
+      headers: {'Content-Type':'text/plain;charset=utf-8'},
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    const data = await res.json();
+    if(data.error) throw new Error(data.error);
+    return data;
+  }catch(err){
+    clearTimeout(timeoutId);
+    if(err.name === 'AbortError'){
+      throw new Error('Request timed out after 20 seconds');
+    }
+    throw err;
+  }
 }
 
 /* ---------- Init ---------- */

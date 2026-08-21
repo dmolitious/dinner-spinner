@@ -172,6 +172,8 @@
 </div>
 
 <button class="add-btn" id="addBtn" onclick="handleAddClick()">+ Add Fabric</button>
+<button class="add-btn" id="fillBtn" style="background:var(--teal); display:none;" onclick="startFillMissing()">Fill in missing info</button>
+<button class="add-btn" id="randomBtn" style="background:var(--mustard); color:var(--ink);" onclick="showRandomFabric()">🎲 Random Fabric</button>
 
 <div id="statusMsg" class="status-msg"></div>
 <div class="grid" id="grid"></div>
@@ -188,6 +190,8 @@
     <div id="detailSize" style="font-weight:700;"></div>
     <div class="field-label">Description</div>
     <div id="detailDesc" style="color:var(--ink-soft);"></div>
+    <div class="field-label">Location</div>
+    <div id="detailLocation" style="color:var(--ink-soft);"></div>
     <div class="field-label">Usage log</div>
     <div class="usage-log" id="detailUsage"></div>
     <input type="text" id="usageInput" placeholder="e.g. Made a tote bag for Lisa">
@@ -215,6 +219,8 @@
     <div class="size-options" id="sizeOptions"></div>
     <div class="field-label">Description (colors, pattern, designer, theme words)</div>
     <textarea id="descInput" rows="3" placeholder='e.g. "pink, orange, Tula Pink, floral, birds"'></textarea>
+    <div class="field-label">Location (e.g. "Drawer 3", "Small drawer 1")</div>
+    <input type="text" id="locationInput" placeholder="Where this fabric is stored">
     <div class="btn-row">
       <button class="btn btn-secondary" id="skipBtn" onclick="skipQueueItem()">Skip</button>
       <button class="btn btn-primary" id="saveBtn" onclick="saveQueueItem()">Save & Next</button>
@@ -224,10 +230,28 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- Fill missing info sheet -->
+<div class="overlay" id="fillOverlay">
+  <div class="sheet">
+    <button class="close-x" onclick="closeFill()">✕</button>
+    <div class="sheet-handle"></div>
+    <div class="progress-badge" id="fillProgress"></div>
+    <img class="full" id="fillImg" src="">
+    <div class="field-label">Description</div>
+    <textarea id="fillDescInput" rows="3" placeholder='e.g. "pink, orange, Tula Pink, floral, birds"'></textarea>
+    <div class="field-label">Location</div>
+    <input type="text" id="fillLocationInput" placeholder="Where this fabric is stored">
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="fillSkipBtn" onclick="skipFillItem()">Skip</button>
+      <button class="btn btn-primary" id="fillSaveBtn" onclick="saveFillItem()">Save & Next</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzz2Wo_Cjf_i8GoZloL811wvaBwI6Lkom843Zjl1PZA5hovdey3ZsFjJDjRd2AiWsjbuw/exec";
 const SIZE_ORDER = ["Scrap","Less than half yard","Half yard to 1 yard","More than 1 yard"];
-const QUEUE_LIMIT = 10;
+const QUEUE_LIMIT = 20;
 
 let allFabrics = [];
 let currentTab = 'active';
@@ -268,6 +292,78 @@ function updateCounts(){
   const archived = allFabrics.filter(f=>String(f.Archived).toUpperCase()==='TRUE').length;
   document.getElementById('countActive').textContent = active ? `(${active})` : '';
   document.getElementById('countArchived').textContent = archived ? `(${archived})` : '';
+
+  const missing = allFabrics.filter(f=> String(f.Archived).toUpperCase()!=='TRUE' && (!f.Description || !f.Location));
+  const fillBtn = document.getElementById('fillBtn');
+  if(missing.length > 0){
+    fillBtn.style.display = 'flex';
+    fillBtn.textContent = `Fill in missing info (${missing.length})`;
+  } else {
+    fillBtn.style.display = 'none';
+  }
+}
+
+let fillQueue = [];
+let fillIndex = 0;
+
+function startFillMissing(){
+  fillQueue = allFabrics.filter(f=> String(f.Archived).toUpperCase()!=='TRUE' && (!f.Description || !f.Location)).map(f=>f.ID);
+  fillIndex = 0;
+  if(fillQueue.length === 0){ toast('Nothing missing!'); return; }
+  openFillSheet();
+}
+
+function openFillSheet(){
+  if(fillIndex >= fillQueue.length) fillIndex = 0;
+  const f = allFabrics.find(x=>x.ID===fillQueue[fillIndex]);
+  if(!f){ closeFill(); return; }
+  document.getElementById('fillProgress').textContent = `${fillIndex+1} of ${fillQueue.length} missing`;
+  document.getElementById('fillImg').src = f.PhotoURL || '';
+  document.getElementById('fillDescInput').value = f.Description || '';
+  document.getElementById('fillLocationInput').value = f.Location || '';
+  document.getElementById('fillOverlay').classList.add('show');
+}
+function closeFill(){
+  document.getElementById('fillOverlay').classList.remove('show');
+}
+function skipFillItem(){
+  fillQueue.splice(fillIndex, 1);
+  if(fillQueue.length === 0){ closeFill(); return; }
+  if(fillIndex >= fillQueue.length) fillIndex = 0;
+  openFillSheet();
+}
+async function saveFillItem(){
+  const saveBtn = document.getElementById('fillSaveBtn');
+  const skipBtn = document.getElementById('fillSkipBtn');
+  if(saveBtn.disabled) return;
+  saveBtn.disabled = true; skipBtn.disabled = true;
+  saveBtn.textContent = 'Saving...';
+
+  const id = fillQueue[fillIndex];
+  const f = allFabrics.find(x=>x.ID===id);
+  const description = document.getElementById('fillDescInput').value.trim();
+  const location = document.getElementById('fillLocationInput').value.trim();
+
+  try{
+    await postAction({action:'updateFields', id, description, location});
+    f.Description = description;
+    f.Location = location;
+    toast('Saved!');
+    fillQueue.splice(fillIndex, 1);
+    updateCounts();
+    renderGrid();
+    if(fillQueue.length === 0){
+      closeFill();
+    } else {
+      if(fillIndex >= fillQueue.length) fillIndex = 0;
+      openFillSheet();
+    }
+  }catch(e){
+    toast('Could not save — check connection and try again');
+  } finally {
+    saveBtn.disabled = false; skipBtn.disabled = false;
+    saveBtn.textContent = 'Save & Next';
+  }
 }
 
 function renderGrid(){
@@ -277,7 +373,7 @@ function renderGrid(){
 
   if(search){
     list = list.filter(f=>{
-      const blob = [f.Description, f.UsageLog, f.Size].join(' ').toLowerCase();
+      const blob = [f.Description, f.UsageLog, f.Size, f.Location].join(' ').toLowerCase();
       return blob.includes(search);
     });
   }
@@ -304,10 +400,18 @@ function renderGrid(){
       <div class="card-body">
         <div class="desc">${f.Description || ''}</div>
         <div class="size-chip">${f.Size || 'Unspecified'}</div>
+        ${f.Location ? `<div class="size-chip" style="margin-left:4px;">📍 ${f.Location}</div>` : ''}
       </div>
     `;
     grid.appendChild(card);
   });
+}
+
+function showRandomFabric(){
+  const pool = allFabrics.filter(f=>String(f.Archived).toUpperCase()!=='TRUE');
+  if(pool.length === 0){ toast('No fabric in your active stash yet'); return; }
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  openDetail(pick.ID);
 }
 
 /* ---------- Detail sheet ---------- */
@@ -318,6 +422,7 @@ function openDetail(id){
   document.getElementById('detailImg').src = f.PhotoURL || '';
   document.getElementById('detailSize').textContent = f.Size || 'Unspecified';
   document.getElementById('detailDesc').textContent = f.Description || '(no description)';
+  document.getElementById('detailLocation').textContent = f.Location || '(no location noted)';
   document.getElementById('detailUsage').textContent = f.UsageLog || 'No usage logged yet.';
   document.getElementById('usageInput').value = '';
 
@@ -389,13 +494,38 @@ function handleAddClick(){
 }
 
 document.getElementById('photoInput').addEventListener('change', async (e)=>{
-  let files = Array.from(e.target.files).slice(0, QUEUE_LIMIT);
-  if(e.target.files.length > QUEUE_LIMIT){
-    toast(`Only the first ${QUEUE_LIMIT} photos were added`);
+  let files = Array.from(e.target.files);
+
+  const loggedKeys = JSON.parse(localStorage.getItem('loggedPhotoKeys') || '[]');
+  const isDuplicate = (file) => {
+    const key = file.name + '|' + file.size + '|' + file.lastModified;
+    return loggedKeys.includes(key);
+  };
+
+  const dupeCount = files.filter(isDuplicate).length;
+  files = files.filter(f => !isDuplicate(f));
+
+  files = files.slice(0, QUEUE_LIMIT);
+  if(e.target.files.length - dupeCount > QUEUE_LIMIT){
+    toast(`Only the first ${QUEUE_LIMIT} new photos were added`);
+  } else if(dupeCount > 0){
+    toast(`Skipped ${dupeCount} photo${dupeCount>1?'s':''} you already logged`);
   }
+
+  if(files.length === 0){
+    document.getElementById('statusMsg').textContent = '';
+    e.target.value = '';
+    return;
+  }
+
   document.getElementById('statusMsg').textContent = 'Preparing photos...';
   const compressed = await Promise.all(files.map(compressImage));
-  queue = compressed.map(dataUrl => ({dataUrl, color:'', size:null, desc:''}));
+  const newItems = compressed.map((dataUrl, i) => ({
+    dataUrl,
+    color:'', size:null, desc:'',
+    fileKey: files[i].name + '|' + files[i].size + '|' + files[i].lastModified
+  }));
+  queue = queue.concat(newItems).slice(0, QUEUE_LIMIT);
   queueIndex = 0;
   saveQueue();
   document.getElementById('statusMsg').textContent = '';
@@ -446,6 +576,7 @@ function openAddSheet(){
   document.getElementById('queueProgress').textContent = `Photo ${queueIndex+1} of ${queue.length}`;
   document.getElementById('addImg').src = item.dataUrl;
   document.getElementById('descInput').value = item.desc || '';
+  document.getElementById('locationInput').value = item.location || '';
   selectedSize = item.size || null;
   renderSizeOptions();
   document.getElementById('addOverlay').classList.add('show');
@@ -483,6 +614,7 @@ async function saveQueueItem(){
 
   const item = queue[queueIndex];
   item.desc = document.getElementById('descInput').value.trim();
+  item.location = document.getElementById('locationInput').value.trim();
   item.size = selectedSize || 'Scrap';
   saveQueue();
 
@@ -493,10 +625,17 @@ async function saveQueueItem(){
       action:'add',
       photoBase64: base64,
       size: item.size,
-      description: item.desc
+      description: item.desc,
+      location: item.location
     });
     document.getElementById('statusMsg').textContent = '';
     toast('Saved!');
+
+    if(item.fileKey){
+      const loggedKeys = JSON.parse(localStorage.getItem('loggedPhotoKeys') || '[]');
+      loggedKeys.push(item.fileKey);
+      localStorage.setItem('loggedPhotoKeys', JSON.stringify(loggedKeys));
+    }
 
     queue.splice(queueIndex, 1);
     saveQueue();

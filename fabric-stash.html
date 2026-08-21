@@ -651,7 +651,7 @@ async function saveQueueItem(){
 
     queue.splice(queueIndex, 1);
     saveQueue();
-    await loadData();
+    loadData(); // refresh gallery in the background, don't block on it
 
     if(queue.length === 0){
       closeAdd();
@@ -661,7 +661,7 @@ async function saveQueueItem(){
     }
   }catch(e){
     document.getElementById('statusMsg').textContent = '';
-    toast('Could not save — check connection and try again');
+    toast(e.message === 'Request timed out after 20 seconds' ? 'Save timed out — check your connection and try again' : 'Could not save — check connection and try again');
   } finally {
     saveBtn.disabled = false;
     skipBtn.disabled = false;

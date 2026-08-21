@@ -187,11 +187,14 @@
     <div class="sheet-handle"></div>
     <img class="full" id="detailImg" src="">
     <div class="field-label">Size</div>
-    <div id="detailSize" style="font-weight:700;"></div>
+    <div class="size-options" id="detailSizeOptions"></div>
     <div class="field-label">Description</div>
-    <div id="detailDesc" style="color:var(--ink-soft);"></div>
+    <textarea id="detailDescInput" rows="3"></textarea>
     <div class="field-label">Location</div>
-    <div id="detailLocation" style="color:var(--ink-soft);"></div>
+    <input type="text" id="detailLocationInput" placeholder="Where this fabric is stored">
+    <div class="btn-row">
+      <button class="btn btn-primary" id="detailSaveBtn" onclick="saveDetailEdits()">Save changes</button>
+    </div>
     <div class="field-label">Usage log</div>
     <div class="usage-log" id="detailUsage"></div>
     <input type="text" id="usageInput" placeholder="e.g. Made a tote bag for Lisa">
@@ -199,7 +202,6 @@
       <button class="btn btn-secondary" onclick="addUsageEntry()">Add to usage log</button>
     </div>
     <div class="btn-row">
-      <button class="btn btn-teal" id="usedSomeBtn" onclick="markUsedSome()">Used Some (shrink size)</button>
       <button class="btn btn-mustard" onclick="searchWithLens()">🔍 Search this fabric</button>
     </div>
     <div class="btn-row">
@@ -221,6 +223,8 @@
     <textarea id="descInput" rows="3" placeholder='e.g. "pink, orange, Tula Pink, floral, birds"'></textarea>
     <div class="field-label">Location (e.g. "Drawer 3", "Small drawer 1")</div>
     <input type="text" id="locationInput" placeholder="Where this fabric is stored">
+    <div class="field-label">Usage log (optional — e.g. "Made a tote bag for Lisa")</div>
+    <textarea id="usageLogInput" rows="2" placeholder="Leave blank if you haven't used this yet"></textarea>
     <div class="btn-row">
       <button class="btn btn-secondary" id="skipBtn" onclick="skipQueueItem()">Skip</button>
       <button class="btn btn-primary" id="saveBtn" onclick="saveQueueItem()">Save & Next</button>
@@ -418,26 +422,64 @@ function showRandomFabric(){
 }
 
 /* ---------- Detail sheet ---------- */
+let detailSelectedSize = null;
+
 function openDetail(id){
   const f = allFabrics.find(x=>x.ID===id);
   if(!f) return;
   currentDetailId = id;
   document.getElementById('detailImg').src = f.PhotoURL || '';
-  document.getElementById('detailSize').textContent = f.Size || 'Unspecified';
-  document.getElementById('detailDesc').textContent = f.Description || '(no description)';
-  document.getElementById('detailLocation').textContent = f.Location || '(no location noted)';
+  document.getElementById('detailDescInput').value = f.Description || '';
+  document.getElementById('detailLocationInput').value = f.Location || '';
   document.getElementById('detailUsage').textContent = f.UsageLog || 'No usage logged yet.';
   document.getElementById('usageInput').value = '';
 
+  detailSelectedSize = f.Size || null;
+  renderDetailSizeOptions();
+
   const isArchived = String(f.Archived).toUpperCase()==='TRUE';
   document.getElementById('archiveBtn').textContent = isArchived ? 'Unarchive' : 'Archive';
-  document.getElementById('usedSomeBtn').disabled = (f.Size === 'Scrap');
 
   document.getElementById('detailOverlay').classList.add('show');
 }
 function closeDetail(){
   document.getElementById('detailOverlay').classList.remove('show');
   currentDetailId = null;
+}
+function renderDetailSizeOptions(){
+  const wrap = document.getElementById('detailSizeOptions');
+  wrap.innerHTML = '';
+  SIZE_ORDER.forEach(s=>{
+    const el = document.createElement('div');
+    el.className = 'size-opt' + (detailSelectedSize===s ? ' selected' : '');
+    el.textContent = s;
+    el.onclick = ()=>{ detailSelectedSize = s; renderDetailSizeOptions(); };
+    wrap.appendChild(el);
+  });
+}
+
+async function saveDetailEdits(){
+  const btn = document.getElementById('detailSaveBtn');
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  const f = allFabrics.find(x=>x.ID===currentDetailId);
+  const description = document.getElementById('detailDescInput').value.trim();
+  const location = document.getElementById('detailLocationInput').value.trim();
+  const size = detailSelectedSize || f.Size;
+  try{
+    await postAction({action:'updateFields', id: currentDetailId, description, location, size});
+    f.Description = description;
+    f.Location = location;
+    f.Size = size;
+    updateCounts();
+    renderGrid();
+    toast('Changes saved');
+  }catch(e){
+    toast('Could not save — check connection and try again');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save changes';
+  }
 }
 
 async function addUsageEntry(){
@@ -450,20 +492,6 @@ async function addUsageEntry(){
     document.getElementById('detailUsage').textContent = f.UsageLog;
     document.getElementById('usageInput').value = '';
     toast('Usage log updated');
-  }catch(e){ toast('Could not save — try again'); }
-}
-
-async function markUsedSome(){
-  const f = allFabrics.find(x=>x.ID===currentDetailId);
-  const idx = SIZE_ORDER.indexOf(f.Size);
-  if(idx <= 0) return;
-  try{
-    await postAction({action:'usedSome', id: currentDetailId});
-    f.Size = SIZE_ORDER[idx-1];
-    document.getElementById('detailSize').textContent = f.Size;
-    document.getElementById('usedSomeBtn').disabled = (f.Size === 'Scrap');
-    renderGrid();
-    toast('Size updated to ' + f.Size);
   }catch(e){ toast('Could not save — try again'); }
 }
 
@@ -580,6 +608,7 @@ function openAddSheet(){
   document.getElementById('addImg').src = item.dataUrl;
   document.getElementById('descInput').value = item.desc || '';
   document.getElementById('locationInput').value = item.location || '';
+  document.getElementById('usageLogInput').value = item.usageLog || '';
   selectedSize = item.size || null;
   renderSizeOptions();
   document.getElementById('addOverlay').classList.add('show');
@@ -627,6 +656,7 @@ async function saveQueueItem(){
   const item = queue[queueIndex];
   item.desc = document.getElementById('descInput').value.trim();
   item.location = document.getElementById('locationInput').value.trim();
+  item.usageLog = document.getElementById('usageLogInput').value.trim();
   item.size = selectedSize || 'Scrap';
   saveQueue();
 
@@ -638,7 +668,8 @@ async function saveQueueItem(){
       photoBase64: base64,
       size: item.size,
       description: item.desc,
-      location: item.location
+      location: item.location,
+      usageLog: item.usageLog
     });
     document.getElementById('statusMsg').textContent = '';
     toast('Saved!');

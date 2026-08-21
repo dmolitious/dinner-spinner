@@ -77,6 +77,16 @@
     display:grid; grid-template-columns:1fr 1fr; gap:12px;
     padding:16px;
   }
+  .grid.compact{
+    grid-template-columns:repeat(4, 1fr); gap:0; padding:0;
+  }
+  .grid.compact .card{
+    border-radius:0; box-shadow:none;
+  }
+  .grid.compact .card img, .grid.compact .card .noimg{
+    height:auto; aspect-ratio:1/1;
+  }
+  .grid.compact .card-body{ display:none; }
   .card{
     background:var(--card); border-radius:16px; overflow:hidden;
     box-shadow:var(--shadow); cursor:pointer;
@@ -171,6 +181,11 @@
   </div>
 </div>
 
+<div style="display:flex; gap:8px; padding:0 16px 4px 16px;">
+  <div id="viewCards" onclick="setViewMode('cards')" style="flex:1; text-align:center; padding:8px; border-radius:10px; font-family:'Baloo 2',sans-serif; font-weight:700; font-size:13px; cursor:pointer; background:var(--pink); color:white;">Card view</div>
+  <div id="viewCompact" onclick="setViewMode('compact')" style="flex:1; text-align:center; padding:8px; border-radius:10px; font-family:'Baloo 2',sans-serif; font-weight:700; font-size:13px; cursor:pointer; background:var(--card); color:var(--ink-soft); border:2px solid var(--line);">Photos only</div>
+</div>
+
 <button class="add-btn" id="addBtn" onclick="handleAddClick()">+ Add Fabric</button>
 <button class="add-btn" id="fillBtn" style="background:var(--teal); display:none;" onclick="startFillMissing()">Fill in missing info</button>
 <button class="add-btn" id="randomBtn" style="background:var(--mustard); color:var(--ink);" onclick="showRandomFabric()">🎲 Random Fabric</button>
@@ -263,6 +278,18 @@ const QUEUE_LIMIT = 20;
 let allFabrics = [];
 let currentTab = 'active';
 let currentDetailId = null;
+let viewMode = localStorage.getItem('fabricViewMode') || 'cards';
+
+function setViewMode(mode){
+  viewMode = mode;
+  localStorage.setItem('fabricViewMode', mode);
+  document.getElementById('viewCards').style.background = mode==='cards' ? 'var(--pink)' : 'var(--card)';
+  document.getElementById('viewCards').style.color = mode==='cards' ? 'white' : 'var(--ink-soft)';
+  document.getElementById('viewCompact').style.background = mode==='compact' ? 'var(--pink)' : 'var(--card)';
+  document.getElementById('viewCompact').style.color = mode==='compact' ? 'white' : 'var(--ink-soft)';
+  document.getElementById('grid').className = 'grid' + (mode==='compact' ? ' compact' : '');
+  renderGrid();
+}
 let queue = JSON.parse(localStorage.getItem('fabricQueue') || '[]');
 let queueIndex = 0;
 let selectedSize = null;
@@ -725,6 +752,7 @@ async function postAction(payload){
 }
 
 /* ---------- Init ---------- */
+setViewMode(viewMode);
 updateAddBtn();
 loadData();
 </script>

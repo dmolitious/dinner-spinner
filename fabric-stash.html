@@ -210,14 +210,10 @@
     <textarea id="detailDescInput" rows="3"></textarea>
     <div class="field-label">Location</div>
     <input type="text" id="detailLocationInput" placeholder="Where this fabric is stored">
+    <div class="field-label">Usage log</div>
+    <textarea id="detailUsageInput" rows="2" placeholder="e.g. Made a tote bag for Lisa; made a pouch for Joe"></textarea>
     <div class="btn-row">
       <button class="btn btn-primary" id="detailSaveBtn" onclick="saveDetailEdits()">Save changes</button>
-    </div>
-    <div class="field-label">Usage log</div>
-    <div class="usage-log" id="detailUsage"></div>
-    <input type="text" id="usageInput" placeholder="e.g. Made a tote bag for Lisa">
-    <div class="btn-row">
-      <button class="btn btn-secondary" onclick="addUsageEntry()">Add to usage log</button>
     </div>
     <div class="btn-row">
       <button class="btn btn-mustard" onclick="searchWithLens()">🔍 Search this fabric</button>
@@ -555,8 +551,7 @@ function openDetail(id){
   document.getElementById('detailImg').src = f.PhotoURL || '';
   document.getElementById('detailDescInput').value = f.Description || '';
   document.getElementById('detailLocationInput').value = f.Location || '';
-  document.getElementById('detailUsage').textContent = f.UsageLog || 'No usage logged yet.';
-  document.getElementById('usageInput').value = '';
+  document.getElementById('detailUsageInput').value = f.UsageLog || '';
 
   detailSelectedSize = f.Size || null;
   renderDetailSizeOptions();
@@ -589,12 +584,14 @@ async function saveDetailEdits(){
   const f = allFabrics.find(x=>x.ID===currentDetailId);
   const description = document.getElementById('detailDescInput').value.trim();
   const location = document.getElementById('detailLocationInput').value.trim();
+  const usageLog = document.getElementById('detailUsageInput').value.trim();
   const size = detailSelectedSize || f.Size;
   try{
-    await postAction({action:'updateFields', id: currentDetailId, description, location, size});
+    await postAction({action:'updateFields', id: currentDetailId, description, location, size, usageLog});
     f.Description = description;
     f.Location = location;
     f.Size = size;
+    f.UsageLog = usageLog;
     updateCounts();
     renderGrid();
     toast('Changes saved');
@@ -604,19 +601,6 @@ async function saveDetailEdits(){
     btn.disabled = false;
     btn.textContent = 'Save changes';
   }
-}
-
-async function addUsageEntry(){
-  const entry = document.getElementById('usageInput').value.trim();
-  if(!entry) return;
-  const f = allFabrics.find(x=>x.ID===currentDetailId);
-  try{
-    await postAction({action:'updateUsageLog', id: currentDetailId, entry});
-    f.UsageLog = f.UsageLog ? f.UsageLog + '; ' + entry : entry;
-    document.getElementById('detailUsage').textContent = f.UsageLog;
-    document.getElementById('usageInput').value = '';
-    toast('Usage log updated');
-  }catch(e){ toast('Could not save — try again'); }
 }
 
 async function toggleArchive(){
@@ -678,7 +662,8 @@ document.getElementById('photoInput').addEventListener('change', async (e)=>{
   const newItems = compressed.map((dataUrl, i) => ({
     dataUrl,
     color:'', size:null, desc:'',
-    fileKey: files[i].name + '|' + files[i].size + '|' + files[i].lastModified
+    fileKey: files[i].name + '|' + files[i].size + '|' + files[i].lastModified,
+    clientId: 'c' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + '-' + i
   }));
   queue = queue.concat(newItems).slice(0, QUEUE_LIMIT);
   queueIndex = 0;
@@ -789,6 +774,7 @@ async function saveQueueItem(){
     const base64 = item.dataUrl.split(',')[1];
     const res = await postAction({
       action:'add',
+      clientId: item.clientId,
       photoBase64: base64,
       size: item.size,
       description: item.desc,

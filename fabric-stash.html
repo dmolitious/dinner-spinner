@@ -189,6 +189,11 @@
   <div id="viewCompact" onclick="setViewMode('compact')" style="flex:1; text-align:center; padding:8px; border-radius:10px; font-family:'Baloo 2',sans-serif; font-weight:700; font-size:13px; cursor:pointer; background:var(--card); color:var(--ink-soft); border:2px solid var(--line);">Photos only</div>
 </div>
 
+<div style="display:flex; gap:8px; padding:4px 16px 4px 16px;">
+  <div id="shuffleBtn" onclick="shuffleView()" style="flex:1; text-align:center; padding:8px; border-radius:10px; font-family:'Baloo 2',sans-serif; font-weight:700; font-size:13px; cursor:pointer; background:var(--card); color:var(--ink-soft); border:2px solid var(--line);">🔀 Shuffle</div>
+  <div id="unshuffleBtn" onclick="unshuffleView()" style="display:none; flex:1; text-align:center; padding:8px; border-radius:10px; font-family:'Baloo 2',sans-serif; font-weight:700; font-size:13px; cursor:pointer; background:var(--card); color:var(--ink-soft); border:2px solid var(--line);">Back to newest first</div>
+</div>
+
 <button class="add-btn" id="addBtn" onclick="handleAddClick()">+ Add Fabric</button>
 <button class="add-btn" id="fillBtn" style="background:var(--teal); display:none;" onclick="startFillMissing()">Fill in missing info</button>
 <button class="add-btn" id="randomBtn" style="background:var(--mustard); color:var(--ink);" onclick="showRandomFabric()">🎲 Random Fabric</button>
@@ -367,6 +372,27 @@ function expandSearchWord(word){
 let currentTab = 'active';
 let currentDetailId = null;
 let viewMode = localStorage.getItem('fabricViewMode') || 'cards';
+let shuffleOrder = null;
+
+function shuffleView(){
+  shuffleOrder = {};
+  allFabrics.forEach(f => { shuffleOrder[f.ID] = Math.random(); });
+  document.getElementById('shuffleBtn').textContent = '🔀 Shuffle again';
+  document.getElementById('shuffleBtn').style.background = 'var(--teal)';
+  document.getElementById('shuffleBtn').style.color = 'white';
+  document.getElementById('shuffleBtn').style.borderColor = 'var(--teal)';
+  document.getElementById('unshuffleBtn').style.display = 'block';
+  renderGrid();
+}
+function unshuffleView(){
+  shuffleOrder = null;
+  document.getElementById('shuffleBtn').textContent = '🔀 Shuffle';
+  document.getElementById('shuffleBtn').style.background = 'var(--card)';
+  document.getElementById('shuffleBtn').style.color = 'var(--ink-soft)';
+  document.getElementById('shuffleBtn').style.borderColor = 'var(--line)';
+  document.getElementById('unshuffleBtn').style.display = 'none';
+  renderGrid();
+}
 
 function setViewMode(mode){
   viewMode = mode;
@@ -505,7 +531,12 @@ function renderGrid(){
     });
   }
 
-  list.sort((a,b)=> new Date(b.DateAdded) - new Date(a.DateAdded));
+  if(shuffleOrder){
+    // shuffled order stays fixed until you tap Shuffle again, so searching doesn't re-mix everything
+    list.sort((a,b)=> (shuffleOrder[a.ID] ?? 0) - (shuffleOrder[b.ID] ?? 0));
+  } else {
+    list.sort((a,b)=> new Date(b.DateAdded) - new Date(a.DateAdded));
+  }
 
   const grid = document.getElementById('grid');
   grid.innerHTML = '';
